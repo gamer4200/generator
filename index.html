@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mobile Prop Studio 2026</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --bg: #0f172a; --card: #1e293b; --accent: #10b981;
+            --binance: #F3BA2F; --paypal: #003087; --cashapp: #00D632;
+        }
+
+        body { 
+            font-family: -apple-system, system-ui, sans-serif; 
+            background: var(--bg); color: white; margin: 0; 
+            display: flex; flex-direction: column; align-items: center; padding: 15px;
+        }
+
+        /* Responsive Layout */
+        .main-container {
+            display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: 900px;
+        }
+        @media (min-width: 768px) {
+            .main-container { flex-direction: row; align-items: flex-start; justify-content: center; }
+        }
+
+        /* Control Panel Styles */
+        .controls { 
+            background: var(--card); padding: 20px; border-radius: 20px; 
+            width: 100%; box-sizing: border-box; border: 1px solid rgba(255,255,255,0.1);
+        }
+        .input-group { margin-bottom: 12px; }
+        label { display: block; font-size: 10px; text-transform: uppercase; color: #94a3b8; margin-bottom: 5px; font-weight: bold; }
+        input, select { 
+            width: 100%; padding: 14px; border-radius: 10px; border: 1px solid #334155; 
+            background: #0f172a; color: white; font-size: 16px; box-sizing: border-box;
+        }
+        
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        button { 
+            width: 100%; padding: 16px; border-radius: 12px; border: none; 
+            font-weight: bold; font-size: 15px; cursor: pointer; margin-top: 10px;
+        }
+        .btn-update { background: var(--accent); color: white; }
+        .btn-save { background: #f8fafc; color: #0f172a; }
+
+        /* The Receipt UI (Scales for Mobile Viewports) */
+        .preview-area { display: flex; justify-content: center; width: 100%; }
+        #receipt-render {
+            width: 360px; height: 680px; background: white; border-radius: 35px;
+            position: relative; overflow: hidden; color: #111;
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5); transform: scale(0.9); transform-origin: top;
+        }
+        @media (min-width: 400px) { #receipt-render { transform: scale(1); } }
+        #receipt-render.dark { background: #0b0e11; color: #eaecef; }
+
+        /* Prop Branding & Watermark */
+        .watermark {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-45deg);
+            font-size: 32px; color: rgba(100,100,100,0.08); font-weight: 900; z-index: 100;
+            pointer-events: none; text-align: center; width: 150%;
+        }
+        .brand-header { padding: 40px 20px 20px; text-align: center; }
+        .logo { width: 50px; height: 50px; margin-bottom: 10px; object-fit: contain; }
+        
+        .amount-big { font-size: 40px; font-weight: 800; margin: 10px 0; }
+        .info-pane { margin: 0 20px; padding: 15px; border-radius: 15px; background: rgba(0,0,0,0.03); }
+        #receipt-render.dark .info-pane { background: rgba(255,255,255,0.03); }
+
+        .data-line { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid rgba(0,0,0,0.05); font-size: 13px; }
+        #receipt-render.dark .data-line { border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .lbl { color: #64748b; }
+        .val { font-weight: 600; text-align: right; overflow-wrap: anywhere; max-width: 60%; }
+    </style>
+</head>
+<body>
+
+<div class="main-container">
+    <div class="controls">
+        <h2 style="margin:0 0 15px 0; color:var(--accent)">Scene Setup</h2>
+        
+        <div class="input-group">
+            <label>App Framework</label>
+            <select id="appSelect" onchange="applyBranding()">
+                <option value="binance">Binance (Dark)</option>
+                <option value="paypal">PayPal (Light)</option>
+                <option value="cashapp">Cash App (Light)</option>
+                <option value="gcash">GCash (Light)</option>
+                <option value="trust">Trust Wallet (Dark)</option>
+            </select>
+        </div>
+
+        <input type="text" id="nameIn" placeholder="Recipient Name" style="margin-bottom:12px">
+
+        <div class="row">
+            <div class="input-group">
+                <label>Amount</label>
+                <input type="text" id="amtIn" placeholder="0.00">
+            </div>
+            <div class="input-group">
+                <label>Currency</label>
+                <select id="curIn">
+                    <option value="USD">USD ($)</option>
+                    <option value="BTC">BTC (₿)</option>
+                    <option value="PHP">PHP (₱)</option>
+                    <option value="EUR">EUR (€)</option>
+                    <option value="GBP">GBP (£)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="input-group">
+            <label>Scene Date & Time</label>
+            <input type="datetime-local" id="timeIn">
+        </div>
+
+        <div class="input-group">
+            <label>Transaction ID Override</label>
+            <input type="text" id="idIn" placeholder="Auto-generated if empty">
+        </div>
+
+        <button class="btn-update" onclick="syncData()">Apply to Screen</button>
+        <button class="btn-save" onclick="downloadProp()">Download Image</button>
+    </div>
+
+    <div class="preview-area">
+        <div id="receipt-render">
+            <div class="watermark">FILM PROPERTY<br>NON-NEGOTIABLE</div>
+            
+            <div class="brand-header">
+                <img id="logoImg" src="" class="logo" alt="logo">
+                <div style="font-weight: 700; font-size: 14px; text-transform: uppercase; color:#64748b" id="appTag">Success</div>
+                <div class="amount-big" id="dispAmt">0.00</div>
+            </div>
+
+            <div class="info-pane">
+                <div class="data-line"><span class="lbl">Recipient</span><span class="val" id="dispName">---</span></div>
+                <div class="data-line"><span class="lbl">Date</span><span class="val" id="dispDate">---</span></div>
+                <div class="data-line"><span class="lbl">Ref ID</span><span class="val" id="dispId" style="font-family: monospace;">---</span></div>
+                <div class="data-line"><span class="lbl">Status</span><span class="val" style="color:var(--accent)">Completed</span></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const brands = {
+        binance: { name: 'Binance', logo: 'https://img.icons8.com/color/100/binance.png', dark: true },
+        paypal: { name: 'PayPal', logo: 'https://img.icons8.com/color/100/paypal.png', dark: false },
+        cashapp: { name: 'Cash App', logo: 'https://img.icons8.com/color/100/cash-app.png', dark: false },
+        gcash: { name: 'GCash', logo: 'https://www.vectorlogo.zone/logos/gcash/gcash-icon.svg', dark: false },
+        trust: { name: 'Trust Wallet', logo: 'https://v1.nitrocdn.com/fWhvSInmYIuFpXpIsZpXyGzJmRzQvQzB/assets/static/optimized/rev-1681283/wp-content/uploads/2021/05/trust-wallet.png', dark: true }
+    };
+
+    // Set default local time
+    document.getElementById('timeIn').value = new Date().toISOString().slice(0, 16);
+
+    function applyBranding() {
+        const brand = brands[document.getElementById('appSelect').value];
+        const canvas = document.getElementById('receipt-render');
+        document.getElementById('logoImg').src = brand.logo;
+        document.getElementById('appTag').innerText = brand.name + " Transaction";
+        brand.dark ? canvas.classList.add('dark') : canvas.classList.remove('dark');
+        syncData();
+    }
+
+    function syncData() {
+        document.getElementById('dispName').innerText = document.getElementById('nameIn').value || "Studio Talent";
+        document.getElementById('dispAmt').innerText = (document.getElementById('amtIn').value || "0.00") + " " + document.getElementById('curIn').value;
+        
+        const dateVal = new Date(document.getElementById('timeIn').value);
+        document.getElementById('dispDate').innerText = dateVal.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+        
+        const customId = document.getElementById('idIn').value;
+        document.getElementById('dispId').innerText = customId || "TXN-" + Math.random().toString(36).toUpperCase().substring(2, 10);
+    }
+
+    async function downloadProp() {
+        const canvas = await html2canvas(document.getElementById('receipt-render'), { scale: 3, useCORS: true });
+        const link = document.createElement('a');
+        link.download = `scene_prop_${Date.now()}.png`;
+        link.href = canvas.toDataURL();
+        link.click();
+    }
+
+    applyBranding();
+</script>
+</body>
+</html>
