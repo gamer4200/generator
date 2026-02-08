@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mobile Prop Studio 2026</title>
+    <title>Mobile Transaction Studio</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <style>
         :root {
@@ -55,12 +55,7 @@
         @media (min-width: 400px) { #receipt-render { transform: scale(1); } }
         #receipt-render.dark { background: #0b0e11; color: #eaecef; }
 
-        /* Prop Branding & Watermark */
-        .watermark {
-            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-45deg);
-            font-size: 32px; color: rgba(100,100,100,0.08); font-weight: 900; z-index: 100;
-            pointer-events: none; text-align: center; width: 150%;
-        }
+        /* Prop Branding */
         .brand-header { padding: 40px 20px 20px; text-align: center; }
         .logo { width: 50px; height: 50px; margin-bottom: 10px; object-fit: contain; }
         
@@ -72,16 +67,24 @@
         #receipt-render.dark .data-line { border-bottom: 1px solid rgba(255,255,255,0.05); }
         .lbl { color: #64748b; }
         .val { font-weight: 600; text-align: right; overflow-wrap: anywhere; max-width: 60%; }
+        
+        /* Status Indicator */
+        .status-indicator {
+            display: inline-flex; align-items: center; padding: 4px 12px;
+            border-radius: 20px; font-size: 12px; font-weight: 600;
+        }
+        .status-completed { background: rgba(16, 185, 129, 0.1); color: #10b981; }
+        .status-pending { background: rgba(245, 158, 11, 0.1); color: #f59e0b; }
     </style>
 </head>
 <body>
 
 <div class="main-container">
     <div class="controls">
-        <h2 style="margin:0 0 15px 0; color:var(--accent)">Scene Setup</h2>
+        <h2 style="margin:0 0 15px 0; color:var(--accent)">Transaction Studio</h2>
         
         <div class="input-group">
-            <label>App Framework</label>
+            <label>App Selection</label>
             <select id="appSelect" onchange="applyBranding()">
                 <option value="binance">Binance (Dark)</option>
                 <option value="paypal">PayPal (Light)</option>
@@ -111,23 +114,31 @@
         </div>
 
         <div class="input-group">
-            <label>Scene Date & Time</label>
+            <label>Date & Time</label>
             <input type="datetime-local" id="timeIn">
         </div>
 
         <div class="input-group">
-            <label>Transaction ID Override</label>
+            <label>Transaction ID</label>
             <input type="text" id="idIn" placeholder="Auto-generated if empty">
         </div>
 
-        <button class="btn-update" onclick="syncData()">Apply to Screen</button>
+        <div class="input-group">
+            <label>Transaction Status</label>
+            <select id="statusIn">
+                <option value="completed">Completed</option>
+                <option value="pending">Pending</option>
+                <option value="failed">Failed</option>
+                <option value="processing">Processing</option>
+            </select>
+        </div>
+
+        <button class="btn-update" onclick="syncData()">Update Preview</button>
         <button class="btn-save" onclick="downloadProp()">Download Image</button>
     </div>
 
     <div class="preview-area">
         <div id="receipt-render">
-            <div class="watermark">FILM PROPERTY<br>NON-NEGOTIABLE</div>
-            
             <div class="brand-header">
                 <img id="logoImg" src="" class="logo" alt="logo">
                 <div style="font-weight: 700; font-size: 14px; text-transform: uppercase; color:#64748b" id="appTag">Success</div>
@@ -137,8 +148,13 @@
             <div class="info-pane">
                 <div class="data-line"><span class="lbl">Recipient</span><span class="val" id="dispName">---</span></div>
                 <div class="data-line"><span class="lbl">Date</span><span class="val" id="dispDate">---</span></div>
-                <div class="data-line"><span class="lbl">Ref ID</span><span class="val" id="dispId" style="font-family: monospace;">---</span></div>
-                <div class="data-line"><span class="lbl">Status</span><span class="val" style="color:var(--accent)">Completed</span></div>
+                <div class="data-line"><span class="lbl">Transaction ID</span><span class="val" id="dispId" style="font-family: monospace;">---</span></div>
+                <div class="data-line">
+                    <span class="lbl">Status</span>
+                    <span class="val">
+                        <span id="dispStatus" class="status-indicator status-completed">Completed</span>
+                    </span>
+                </div>
             </div>
         </div>
     </div>
@@ -153,8 +169,29 @@
         trust: { name: 'Trust Wallet', logo: 'https://v1.nitrocdn.com/fWhvSInmYIuFpXpIsZpXyGzJmRzQvQzB/assets/static/optimized/rev-1681283/wp-content/uploads/2021/05/trust-wallet.png', dark: true }
     };
 
-    // Set default local time
-    document.getElementById('timeIn').value = new Date().toISOString().slice(0, 16);
+    const statusColors = {
+        completed: { class: 'status-completed', text: 'Completed' },
+        pending: { class: 'status-pending', text: 'Pending' },
+        failed: { class: 'status-failed', text: 'Failed' },
+        processing: { class: 'status-processing', text: 'Processing' }
+    };
+
+    // Initialize status styles
+    document.addEventListener('DOMContentLoaded', function() {
+        // Add CSS for status colors
+        const style = document.createElement('style');
+        style.textContent = `
+            .status-completed { background: rgba(16, 185, 129, 0.1); color: #10b981; }
+            .status-pending { background: rgba(245, 158, 11, 0.1); color: #f59e0b; }
+            .status-failed { background: rgba(239, 68, 68, 0.1); color: #ef4444; }
+            .status-processing { background: rgba(59, 130, 246, 0.1); color: #3b82f6; }
+        `;
+        document.head.appendChild(style);
+        
+        // Set default local time
+        document.getElementById('timeIn').value = new Date().toISOString().slice(0, 16);
+        applyBranding();
+    });
 
     function applyBranding() {
         const brand = brands[document.getElementById('appSelect').value];
@@ -166,7 +203,7 @@
     }
 
     function syncData() {
-        document.getElementById('dispName').innerText = document.getElementById('nameIn').value || "Studio Talent";
+        document.getElementById('dispName').innerText = document.getElementById('nameIn').value || "Recipient Name";
         document.getElementById('dispAmt').innerText = (document.getElementById('amtIn').value || "0.00") + " " + document.getElementById('curIn').value;
         
         const dateVal = new Date(document.getElementById('timeIn').value);
@@ -174,16 +211,27 @@
         
         const customId = document.getElementById('idIn').value;
         document.getElementById('dispId').innerText = customId || "TXN-" + Math.random().toString(36).toUpperCase().substring(2, 10);
+        
+        // Update status
+        const status = document.getElementById('statusIn').value;
+        const statusElem = document.getElementById('dispStatus');
+        statusElem.className = `status-indicator status-${status}`;
+        statusElem.textContent = statusColors[status].text;
     }
 
     async function downloadProp() {
-        const canvas = await html2canvas(document.getElementById('receipt-render'), { scale: 3, useCORS: true });
+        const canvas = await html2canvas(document.getElementById('receipt-render'), { 
+            scale: 3, 
+            useCORS: true,
+            backgroundColor: null
+        });
         const link = document.createElement('a');
-        link.download = `scene_prop_${Date.now()}.png`;
-        link.href = canvas.toDataURL();
+        link.download = `${document.getElementById('appSelect').value}_receipt_${Date.now()}.png`;
+        link.href = canvas.toDataURL('image/png', 1.0);
         link.click();
     }
 
+    // Initialize
     applyBranding();
 </script>
 </body>
